@@ -1,0 +1,37 @@
+{
+  "entities": {
+    "User": {
+      "id": "string",
+      "role": "string",
+      "fullName": "string",
+      "emailOrPhone": "string",
+      "password": "string",
+      "iemisCode": "string",
+      "classId": "string",
+      "rollNumber": "string",
+      "isVerified": "boolean"
+    },
+    "PresentationDeck": {
+      "id": "string",
+      "classId": "string",
+      "title": "string",
+      "titleNepali": "string",
+      "subject": "string",
+      "authorId": "string"
+    }
+  },
+  "firestore": {
+    "paths": {
+      "users/{userId}": {
+        "schema": "User",
+        "read": "true",
+        "write": "true"
+      },
+      "decks/{deckId}": {
+        "schema": "PresentationDeck",
+        "read": "true",
+        "write": "true"
+      }
+    }
+  }
+}

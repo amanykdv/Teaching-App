@@ -57,17 +57,22 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({ book, onClose 
 
           <div className="flex items-center gap-2">
             {/* Download Button */}
-            <a
-              href={`#download-${book.id}`}
-              onClick={(e) => {
-                e.preventDefault();
-                alert(`"${book.titleNepali}" PDF सफलतापूर्वक डाउनलोड सूचीमा थपियो!`);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>PDF डाउनलोड</span>
-            </a>
+            {book.fileDataUrl || book.downloadUrl ? (
+              <a
+                href={book.fileDataUrl || book.downloadUrl}
+                download={book.fileDataUrl ? `${book.title.replace(/\s+/g, '_')}.pdf` : undefined}
+                target={book.downloadUrl ? '_blank' : undefined}
+                rel={book.downloadUrl ? 'noopener noreferrer' : undefined}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF डाउनलोड</span>
+              </a>
+            ) : (
+              <span className="text-[11px] text-slate-500 font-semibold px-2 py-1 bg-slate-100 rounded-lg">
+                अध्ययन मोड (Read Mode)
+              </span>
+            )}
 
             <button
               onClick={onClose}
@@ -103,7 +108,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({ book, onClose 
             </button>
           </div>
 
-          {activeTab === 'reader' && (
+          {activeTab === 'reader' && !book.fileDataUrl && !book.downloadUrl && (
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1">
                 <button
@@ -173,6 +178,14 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({ book, onClose 
                   </button>
                 ))}
               </div>
+            </div>
+          ) : book.fileDataUrl || book.downloadUrl ? (
+            <div className="w-full h-full min-h-[540px] bg-white rounded-xl border border-slate-300 overflow-hidden shadow-lg">
+              <iframe
+                src={book.fileDataUrl || book.downloadUrl}
+                title={book.titleNepali}
+                className="w-full h-full border-0"
+              />
             </div>
           ) : (
             /* Page Canvas Simulator */

@@ -24,11 +24,15 @@ import {
   Share2,
   X,
   Plus,
+  ExternalLink,
+  MonitorPlay,
+  Layers,
 } from 'lucide-react';
 
 interface PresentationViewerProps {
   deck: PresentationDeck;
   userRole: UserRole;
+  canEdit?: boolean;
   onClose: () => void;
   onUpdateDeck?: (updated: PresentationDeck) => void;
   onExportPptx?: (deck: PresentationDeck) => void;
@@ -38,11 +42,16 @@ interface PresentationViewerProps {
 export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
   deck,
   userRole,
+  canEdit,
   onClose,
   onUpdateDeck,
   onExportPptx,
   onScoreEarned,
 }) => {
+  const isEditable = canEdit ?? (userRole === 'admin' || userRole === 'teacher');
+  const [viewMode, setViewMode] = useState<'embed' | 'slides'>(
+    deck.externalEmbedUrl ? 'embed' : 'slides'
+  );
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [bilingualMode, setBilingualMode] = useState<'both' | 'nepali' | 'english'>('both');
@@ -187,6 +196,38 @@ export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
     }, 600);
   };
 
+  // Add new blank interactive slide (Admin / Author Teacher)
+  const handleAddSlide = () => {
+    const nextNum = deck.slides.length + 1;
+    const newSlide: SlideItem = {
+      id: `slide-${nextNum}-${Date.now()}`,
+      slideNumber: nextNum,
+      titleNepali: `${deck.titleNepali} — थप स्लाइड ${nextNum}`,
+      titleEnglish: `${deck.title} — Slide ${nextNum}`,
+      keyPointsNepali: [
+        'कक्षा शिक्षणका मुख्य बुँदाहरू यहाँ प्रस्तुत गरिनेछ।',
+        'विद्यार्थीहरूका लागि प्रयोगात्मक उदाहरण र प्रश्नोत्तर।',
+      ],
+      keyPointsEnglish: [
+        'Key classroom teaching concepts and board notes.',
+        'Practical demonstration and student discussion.',
+      ],
+      watermark: TEACHER_WATERMARK,
+    };
+    const updatedDeck: PresentationDeck = {
+      ...deck,
+      slideCount: nextNum,
+      slides: [...deck.slides, newSlide],
+    };
+    if (onUpdateDeck) {
+      onUpdateDeck(updatedDeck);
+    }
+    setViewMode('slides');
+    setCurrentSlideIndex(nextNum - 1);
+    setFeedbackToast(`स्लाइड ${nextNum} थपियो!`);
+    setTimeout(() => setFeedbackToast(null), 2500);
+  };
+
   const formatTimer = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
     const secs = totalSeconds % 60;
@@ -240,14 +281,39 @@ export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
               <span>Slide {currentSlideIndex + 1} of {deck.slides.length}</span>
               <span>·</span>
               <span className="text-emerald-400 font-medium">
-                {userRole === 'teacher' ? 'शिक्षक मोड (Teacher Edit + Present)' : 'विद्यार्थी मोड (Student View)'}
+                {isEditable ? 'शिक्षक / एडमिन सम्पादन र प्रस्तुति' : 'विद्यार्थी मोड (Student View)'}
               </span>
             </div>
           </div>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {deck.externalEmbedUrl && (
+            <div className="flex items-center bg-slate-800 rounded-lg p-1 text-xs font-medium border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setViewMode('embed')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                  viewMode === 'embed' ? 'bg-[#DC143C] text-white font-semibold' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <MonitorPlay className="w-3.5 h-3.5" />
+                <span>लाइभ स्लाइड / PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('slides')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                  viewMode === 'slides' ? 'bg-indigo-600 text-white font-semibold' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>नोट्स र क्विज</span>
+              </button>
+            </div>
+          )}
+
           {/* Bilingual Toggle */}
           <div className="flex items-center bg-slate-800 rounded-lg p-1 text-xs font-medium">
             <button
@@ -295,15 +361,29 @@ export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
             <span>{formatTimer(elapsedSeconds)}</span>
           </div>
 
-          {/* MCQ / GK Generator button */}
-          <button
-            onClick={handleGenerateInstantGk}
-            disabled={isGeneratingGk}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs rounded-lg transition-transform active:scale-95 shadow-sm"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{isGeneratingGk ? 'उत्पादन गर्दै...' : 'MCQ / GK थप्नुहोस्'}</span>
-          </button>
+          {/* Add Slide & MCQ / GK Generator buttons */}
+          {isEditable && (
+            <>
+              <button
+                type="button"
+                onClick={handleAddSlide}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                title="नयाँ स्लाइड थप्नुहोस्"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">नयाँ स्लाइड</span>
+              </button>
+
+              <button
+                onClick={handleGenerateInstantGk}
+                disabled={isGeneratingGk}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs rounded-lg transition-transform active:scale-95 shadow-sm cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isGeneratingGk ? 'उत्पादन गर्दै...' : 'MCQ / GK थप्नुहोस्'}</span>
+              </button>
+            </>
+          )}
 
           {/* Export PPTX button */}
           {onExportPptx && (
@@ -382,7 +462,89 @@ export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
             </div>
           )}
 
-          {/* 16:9 Presentation Canvas Container */}
+          {/* 16:9 Presentation Canvas Container OR Live Google Slides / PPTX / PDF Embed */}
+          {viewMode === 'embed' && deck.externalEmbedUrl ? (
+            <div className="w-full max-w-6xl h-[76vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2.5 bg-slate-800/90 border-b border-slate-700 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#DC143C] text-white font-bold text-[10px]">
+                    {deck.sourceType === 'google-slides'
+                      ? 'Google Slides Live'
+                      : deck.sourceType === 'pptx-viewer'
+                      ? 'PowerPoint Viewer'
+                      : 'PDF Teaching Viewer'}
+                  </span>
+                  <span className="text-slate-200 font-semibold truncate max-w-md">
+                    {deck.titleNepali}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!deck.externalEmbedUrl.startsWith('data:') && (
+                    <a
+                      href={deck.externalEmbedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-semibold"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>नयाँ ट्याबमा खोल्नुहोस्</span>
+                    </a>
+                  )}
+                  <a
+                    href={deck.externalEmbedUrl}
+                    download={deck.pdfOriginalName || `${deck.title}.pdf`}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>फाइल डाउनलोड</span>
+                  </a>
+                </div>
+              </div>
+
+              {deck.sourceType === 'pptx-viewer' && deck.externalEmbedUrl.startsWith('data:') ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-slate-950 gap-4">
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-700 max-w-lg space-y-3">
+                    <h3 className="text-base font-extrabold text-white">
+                      PowerPoint (.pptx) लोकल फाइल: {deck.pdfOriginalName || deck.titleNepali}
+                    </h3>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      लोकल कम्प्युटरबाट अपलोड गरिएको `.pptx` फाइललाई सीधै डाउनलोड गरी PowerPoint / Smart Board मा खोल्न सक्नुहुन्छ, वा सार्वजनिक Google Slides / OneDrive URL प्रयोग गर्दा यही स्क्रिन भित्र लाइभ स्लाइड चल्नेछ।
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                      <a
+                        href={deck.externalEmbedUrl}
+                        download={deck.pdfOriginalName || `${deck.title}.pptx`}
+                        className="px-4 py-2 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl flex items-center gap-1.5"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>PPTX फाइल डाउनलोड गर्नुहोस्</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('slides')}
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl cursor-pointer"
+                      >
+                        स्लाइड नोट्स र क्विज खोल्नुहोस्
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <iframe
+                  src={deck.externalEmbedUrl}
+                  title={deck.titleNepali}
+                  allowFullScreen
+                  className="w-full flex-1 bg-white border-0"
+                />
+              )}
+
+              <div className="px-4 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px] text-indigo-300">
+                <span>{TEACHER_WATERMARK}</span>
+                <span className="text-slate-400">श्री राष्ट्रिय माध्यमिक विद्यालय मुसहरनिया</span>
+              </div>
+            </div>
+          ) : (
           <div className="w-full max-w-5xl min-h-[540px] max-h-[85vh] aspect-video bg-gradient-to-br from-slate-900 via-slate-900/95 to-slate-950 border border-slate-700/70 rounded-2xl shadow-2xl p-5 sm:p-8 flex flex-col justify-between relative overflow-hidden">
             {/* Slide Header */}
             <div className="border-b border-slate-800 pb-3 shrink-0">
@@ -687,6 +849,7 @@ export const PresentationViewerModal: React.FC<PresentationViewerProps> = ({
               </div>
             </div>
           </div>
+          )}
         </main>
       </div>
 

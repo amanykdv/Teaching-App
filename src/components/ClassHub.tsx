@@ -25,9 +25,24 @@ import {
   ExternalLink,
   Shield,
   UserCheck,
+  Trash2,
+  FileUp,
+  Link2,
+  X,
+  FileText,
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import { canUserEditDeck, checkIsAdmin } from '../services/userService';
+import {
+  canUserEditDeck,
+  checkIsAdmin,
+  AVAILABLE_TEACHER_SUBJECTS,
+} from '../services/userService';
+import { TEACHER_WATERMARK } from '../utils/deckRules';
+import {
+  detectSourceType,
+  normalizePresentationEmbedUrl,
+  ExternalViewerSource,
+} from '../utils/embedUrl';
 
 interface ClassHubProps {
   classes: ClassGradeInfo[];
@@ -44,6 +59,10 @@ interface ClassHubProps {
   onToggleHomework: (taskId: string) => void;
   onSubmitAssignment: (assignmentId: string) => void;
   onAddNewDeckPrompt: () => void;
+  onAddCustomDeck?: (deck: PresentationDeck) => void;
+  onDeleteDeck?: (deckId: string) => void;
+  onAddBook?: (book: BookItem) => void;
+  onDeleteBook?: (bookId: string) => void;
   onExportPptx: (deck: PresentationDeck) => void;
   activeTabProp?: 'pptx' | 'books' | 'assignments' | 'homework';
   onTabChange?: (tab: 'pptx' | 'books' | 'assignments' | 'homework') => void;
@@ -64,6 +83,10 @@ export const ClassHub: React.FC<ClassHubProps> = ({
   onToggleHomework,
   onSubmitAssignment,
   onAddNewDeckPrompt,
+  onAddCustomDeck,
+  onDeleteDeck,
+  onAddBook,
+  onDeleteBook,
   onExportPptx,
   activeTabProp,
   onTabChange,
@@ -77,8 +100,37 @@ export const ClassHub: React.FC<ClassHubProps> = ({
   const [submissionModalAsg, setSubmissionModalAsg] = useState<AssignmentItem | null>(null);
   const [submissionFile, setSubmissionFile] = useState<File | null>(null);
   const [submissionNotes, setSubmissionNotes] = useState('');
+  const [hubNotice, setHubNotice] = useState<string | null>(null);
+
+  // Add PPTX / PDF / Google Slides modal state
+  const [isAddDeckModalOpen, setIsAddDeckModalOpen] = useState(false);
+  const [deckSourceType, setDeckSourceType] = useState<ExternalViewerSource>('google-slides');
+  const [deckTitleNepali, setDeckTitleNepali] = useState('');
+  const [deckTitleEnglish, setDeckTitleEnglish] = useState('');
+  const [deckSubject, setDeckSubject] = useState(AVAILABLE_TEACHER_SUBJECTS[0]);
+  const [deckTopic, setDeckTopic] = useState('');
+  const [deckExternalUrl, setDeckExternalUrl] = useState('');
+  const [deckUploadedFileName, setDeckUploadedFileName] = useState('');
+  const [deckError, setDeckError] = useState('');
+
+  // Add Book / PDF modal state
+  const [isAddBookModalOpen, setIsAddBookModalOpen] = useState(false);
+  const [bookTitleNepali, setBookTitleNepali] = useState('');
+  const [bookTitleEnglish, setBookTitleEnglish] = useState('');
+  const [bookPublisher, setBookPublisher] = useState('पाठ्यक्रम विकास केन्द्र (CDC Nepal)');
+  const [bookCategory, setBookCategory] = useState<BookItem['category']>('Textbook');
+  const [bookPages, setBookPages] = useState('220');
+  const [bookUrlOrData, setBookUrlOrData] = useState('');
+  const [bookFileSize, setBookFileSize] = useState('PDF Document');
+  const [bookError, setBookError] = useState('');
 
   const currentClass = classes.find((c) => c.id === selectedClassId) || classes[0];
+  const isAdminOrTeacher = checkIsAdmin(currentUser) || currentUser?.role === 'teacher';
+
+  const showNotice = (msg: string) => {
+    setHubNotice(msg);
+    setTimeout(() => setHubNotice(null), 3500);
+  };
 
   const handleConfirmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +140,169 @@ export const ClassHub: React.FC<ClassHubProps> = ({
       setSubmissionFile(null);
       setSubmissionNotes('');
     }
+  };
+
+  const handleDeckFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDeckError('');
+    setDeckUploadedFileName(file.name);
+    const detected = detectSourceType(file.name);
+    if (detected !== 'interactive') {
+      setDeckSourceType(detected);
+    }
+    if (!deckTitleNepali) {
+      setDeckTitleNepali(file.name.replace(/\.(pdf|pptx|ppt)$/i, ''));
+    }
+    if (!deckTitleEnglish) {
+      setDeckTitleEnglish(file.name.replace(/\.(pdf|pptx|ppt)$/i, ''));
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setDeckExternalUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveCustomDeck = (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeckError('');
+
+    if (!deckTitleNepali.trim()) {
+      setDeckError('कृपया प्रस्तुतिको शीर्षक (Title) प्रविष्ट गर्नुहोस्।');
+      return;
+    }
+    if (!deckExternalUrl.trim()) {
+      setDeckError('कृपया Google Slides लिंक, PPTX लिंक, वा PDF/PPTX फाइल अपलोड गर्नुहोस्।');
+      return;
+    }
+
+    const finalSourceType =
+      deckSourceType === 'interactive'
+        ? detectSourceType(deckExternalUrl)
+        : deckSourceType;
+    const normalizedEmbed = normalizePresentationEmbedUrl(deckExternalUrl, finalSourceType);
+    const nowDate = new Date().toISOString().split('T')[0];
+
+    const newDeck: PresentationDeck = {
+      id: `custom-deck-${Date.now()}`,
+      classId: selectedClassId,
+      title: deckTitleEnglish.trim() || deckTitleNepali.trim(),
+      titleNepali: deckTitleNepali.trim(),
+      subject: deckSubject,
+      topic: deckTopic.trim() || deckTitleEnglish.trim() || deckTitleNepali.trim(),
+      dateCreated: nowDate,
+      pageCount: 1,
+      slideCount: 1,
+      pdfOriginalName: deckUploadedFileName || undefined,
+      isVerifiedByTeacher: true,
+      tags: [
+        finalSourceType === 'google-slides'
+          ? 'Google Slides'
+          : finalSourceType === 'pptx-viewer'
+          ? 'PowerPoint PPTX'
+          : 'PDF Viewer',
+        'Live Teaching',
+      ],
+      authorId: currentUser?.id || 'admin-aman-yadav',
+      authorName: currentUser?.fullName || 'श्री अमन यादव (विज्ञान शिक्षक)',
+      authorRole: checkIsAdmin(currentUser) ? 'admin' : 'teacher',
+      authorEmail: currentUser?.emailOrPhone,
+      authorIemis: currentUser?.iemisCode,
+      sourceType: finalSourceType,
+      externalEmbedUrl: normalizedEmbed,
+      slides: [
+        {
+          id: `slide-cover-${Date.now()}`,
+          slideNumber: 1,
+          titleNepali: deckTitleNepali.trim(),
+          titleEnglish: deckTitleEnglish.trim() || deckTitleNepali.trim(),
+          keyPointsNepali: [
+            `स्रोत प्रकार: ${
+              finalSourceType === 'google-slides'
+                ? 'Google Slides लाइभ प्रस्तुति'
+                : finalSourceType === 'pptx-viewer'
+                ? 'PowerPoint (.pptx) स्लाइड डेक'
+                : 'PDF अध्ययन सामग्री'
+            }`,
+            `कक्षा शिक्षणको लागि श्री अमन यादव द्वारा तयार गरिएको आधिकारिक सामग्री।`,
+          ],
+          keyPointsEnglish: [
+            `Teaching Source: ${finalSourceType.toUpperCase()} interactive presentation`,
+            `Prepared for classroom instruction and smartboard projection.`,
+          ],
+          watermark: TEACHER_WATERMARK,
+        },
+      ],
+    };
+
+    if (onAddCustomDeck) {
+      onAddCustomDeck(newDeck);
+    }
+    setIsAddDeckModalOpen(false);
+    setDeckTitleNepali('');
+    setDeckTitleEnglish('');
+    setDeckTopic('');
+    setDeckExternalUrl('');
+    setDeckUploadedFileName('');
+    showNotice(`"${newDeck.titleNepali}" सफलतापूर्वक थपियो र सिंक गरियो!`);
+  };
+
+  const handleBookFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBookError('');
+    setBookFileSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
+    if (!bookTitleNepali) {
+      setBookTitleNepali(file.name.replace(/\.pdf$/i, ''));
+    }
+    if (!bookTitleEnglish) {
+      setBookTitleEnglish(file.name.replace(/\.pdf$/i, ''));
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setBookUrlOrData(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveCustomBook = (e: React.FormEvent) => {
+    e.preventDefault();
+    setBookError('');
+    if (!bookTitleNepali.trim()) {
+      setBookError('कृपया पुस्तक वा PDF को शीर्षक राख्नुहोस्।');
+      return;
+    }
+
+    const cleanUrl = bookUrlOrData.trim();
+    const isData = cleanUrl.startsWith('data:') || cleanUrl.startsWith('blob:');
+    const newBook: BookItem = {
+      id: `book-${Date.now()}`,
+      classId: selectedClassId,
+      title: bookTitleEnglish.trim() || bookTitleNepali.trim(),
+      titleNepali: bookTitleNepali.trim(),
+      publisher: bookPublisher.trim() || 'श्री अमन यादव (शैक्षिक संग्रह)',
+      pages: Math.max(1, parseInt(bookPages, 10) || 100),
+      category: bookCategory,
+      fileDataUrl: isData ? cleanUrl : undefined,
+      downloadUrl: !isData && cleanUrl ? cleanUrl : undefined,
+      fileSize: bookFileSize || 'PDF',
+      coverColor: '#003893',
+    };
+
+    if (onAddBook) {
+      onAddBook(newBook);
+    }
+    setIsAddBookModalOpen(false);
+    setBookTitleNepali('');
+    setBookTitleEnglish('');
+    setBookUrlOrData('');
+    showNotice(`पुस्तक "${newBook.titleNepali}" पुस्तकालयमा थपियो!`);
   };
 
   return (
@@ -243,6 +458,13 @@ export const ClassHub: React.FC<ClassHubProps> = ({
 
       {/* Main Tab Content Display */}
       <div className="p-6 sm:p-8">
+        {hubNotice && (
+          <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{hubNotice}</span>
+          </div>
+        )}
+
         {/* SECTION 1: PPTX DECKS */}
         {activeTab === 'pptx' && (
           <div>
@@ -253,21 +475,32 @@ export const ClassHub: React.FC<ClassHubProps> = ({
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {checkIsAdmin(currentUser)
-                    ? 'मुख्य व्यवस्थापक मोड: सबै स्लाइड सम्पादन, नयाँ प्रश्न थप, तथा पूर्ण पर्दा प्रेजेन्टर मोड उपलब्ध।'
+                    ? 'मुख्य व्यवस्थापक मोड: Google Slides, PPTX, PDF अपलोड, सम्पादन, मेटाउने र पूर्ण पर्दा प्रेजेन्टर मोड उपलब्ध।'
                     : currentUser?.role === 'teacher'
-                    ? 'शिक्षक मोड: आफ्नो स्लाइड मात्र सम्पादन गर्न पाइने, अन्य शिक्षक र एडमिनका स्लाइडहरू प्रस्तुति/भ्यु मात्र गर्न सकिने।'
+                    ? 'शिक्षक मोड: आफ्नो स्लाइड अपलोड र सम्पादन गर्न पाइने, अन्य शिक्षक र एडमिनका स्लाइडहरू प्रस्तुति/भ्यु मात्र गर्न सकिने।'
                     : 'विद्यार्थी/पाहुना मोड: अध्ययन र अन्तरक्रियात्मक क्विज हल गर्न मात्र अनुमति (View & Quiz Only)।'}
                 </p>
               </div>
 
-              {(checkIsAdmin(currentUser) || currentUser?.role === 'teacher') && (
-                <button
-                  onClick={onAddNewDeckPrompt}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer self-start"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>नयाँ PPTX डेक बनाउनुहोस्</span>
-                </button>
+              {isAdminOrTeacher && (
+                <div className="flex flex-wrap items-center gap-2 self-start">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddDeckModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-[#003893] hover:bg-[#002d75] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                  >
+                    <FileUp className="w-4 h-4" />
+                    <span>PPTX / PDF / Google Slide थप्नुहोस्</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onAddNewDeckPrompt}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>PDF-to-Deck पोर्टल</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -292,10 +525,21 @@ export const ClassHub: React.FC<ClassHubProps> = ({
                       <div>
                         {/* Top tags */}
                         <div className="flex items-center justify-between text-[11px] mb-2 text-slate-500">
-                          <span className="font-semibold text-[#003893]">{deck.subject}</span>
-                          <span className="font-mono bg-slate-100 px-2 py-0.5 rounded font-bold">
-                            {deck.slideCount} Slides
-                          </span>
+                          <span className="font-semibold text-[#003893] truncate max-w-[170px]">{deck.subject}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {deck.sourceType && deck.sourceType !== 'interactive' && (
+                              <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold text-[10px]">
+                                {deck.sourceType === 'google-slides'
+                                  ? 'Google Slides'
+                                  : deck.sourceType === 'pptx-viewer'
+                                  ? 'PPTX'
+                                  : 'PDF'}
+                              </span>
+                            )}
+                            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded font-bold">
+                              {deck.slideCount} Slides
+                            </span>
+                          </div>
                         </div>
 
                         <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#003893] transition-colors">
@@ -351,11 +595,27 @@ export const ClassHub: React.FC<ClassHubProps> = ({
 
                           <button
                             onClick={() => onExportPptx(deck)}
-                            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
+                            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
                             title="Download PPTX Export Payload"
+                            aria-label={`Download ${deck.titleNepali}`}
                           >
                             <Download className="w-4 h-4" />
                           </button>
+
+                          {canEdit && onDeleteDeck && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteDeck(deck.id);
+                                showNotice(`"${deck.titleNepali}" हटाइयो।`);
+                              }}
+                              className="p-2 text-rose-600 hover:text-white hover:bg-rose-600 rounded-lg border border-rose-200 transition-colors cursor-pointer"
+                              title="स्लाइड डेक हटाउनुहोस्"
+                              aria-label={`Delete ${deck.titleNepali}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
 
                         {currentUser?.role === 'teacher' && !canEdit && (
@@ -375,62 +635,107 @@ export const ClassHub: React.FC<ClassHubProps> = ({
         {/* SECTION 2: BOOKS & LAB MANUALS */}
         {activeTab === 'books' && (
           <div>
-            <div className="mb-6">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {currentClass.titleNepali} — डिजिटल पुस्तक पुस्तकालय (Textbooks & Lab Manuals)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                नेपाल सरकार पाठ्यक्रम विकास केन्द्र (CDC) द्वारा स्वीकृत पाठ्यपुस्तक, अमन सरको नमुना प्रश्न संग्रह तथा प्रयोगात्मक पुस्तिका।
-              </p>
-            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {currentClass.titleNepali} — डिजिटल पुस्तक पुस्तकालय (Textbooks & PDFs)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  नेपाल सरकार पाठ्यक्रम विकास केन्द्र (CDC) द्वारा स्वीकृत पाठ्यपुस्तक, अमन सरको नमुना प्रश्न संग्रह तथा प्रयोगात्मक पुस्तिका।
+                </p>
+              </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {books.map((book) => (
-                <div
-                  key={book.id}
-                  className="flex flex-col justify-between p-5 rounded-2xl border border-slate-200 hover:border-emerald-300 bg-white hover:shadow-md transition-all"
+              {isAdminOrTeacher && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddBookModalOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer self-start"
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                        {book.category}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400">
-                        {book.fileSize}
-                      </span>
-                    </div>
-
-                    <h4 className="text-sm font-bold text-slate-900 leading-snug">
-                      {book.titleNepali}
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{book.title}</p>
-
-                    <div className="my-3 text-xs text-slate-600">
-                      <span className="block text-slate-400 text-[11px]">प्रकाशन:</span>
-                      <span className="font-medium text-slate-700">{book.publisher}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-2 border-t border-slate-100 flex items-center gap-2">
-                    <button
-                      onClick={() => onOpenBook(book)}
-                      className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>पुस्तक पढ्नुहोस् (Read Online)</span>
-                    </button>
-
-                    <button
-                      onClick={() => alert(`"${book.titleNepali}" PDF सफलतापूर्वक सुरक्षित गरियो!`)}
-                      className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
-                      title="Download PDF"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  <Plus className="w-4 h-4" />
+                  <span>नयाँ पुस्तक / PDF थप्नुहोस्</span>
+                </button>
+              )}
             </div>
+
+            {books.length === 0 ? (
+              <div className="text-center py-12 border border-dashed border-slate-300 rounded-xl text-slate-500 text-xs">
+                यस कक्षाको लागि कुनै पुस्तक उपलब्ध छैन। एडमिन प्यानलबाट नयाँ PDF पुस्तक थप्नुहोस्।
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {books.map((book) => (
+                  <div
+                    key={book.id}
+                    className="flex flex-col justify-between p-5 rounded-2xl border border-slate-200 hover:border-emerald-300 bg-white hover:shadow-md transition-all"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                          {book.category}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {book.fileSize}
+                        </span>
+                      </div>
+
+                      <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                        {book.titleNepali}
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{book.title}</p>
+
+                      <div className="my-3 text-xs text-slate-600">
+                        <span className="block text-slate-400 text-[11px]">प्रकाशन:</span>
+                        <span className="font-medium text-slate-700">{book.publisher}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 mt-2 border-t border-slate-100 flex items-center gap-2">
+                      <button
+                        onClick={() => onOpenBook(book)}
+                        className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>पुस्तक पढ्नुहोस् (Read)</span>
+                      </button>
+
+                      <a
+                        href={book.fileDataUrl || book.downloadUrl || '#'}
+                        download={book.fileDataUrl ? `${book.title.replace(/\s+/g, '_')}.pdf` : undefined}
+                        target={book.downloadUrl ? '_blank' : undefined}
+                        rel={book.downloadUrl ? 'noopener noreferrer' : undefined}
+                        onClick={(e) => {
+                          if (!book.fileDataUrl && !book.downloadUrl) {
+                            e.preventDefault();
+                            showNotice(`"${book.titleNepali}" अनलाइन पाठकमा खोलिएको छ।`);
+                            onOpenBook(book);
+                          }
+                        }}
+                        className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
+                        title="Download PDF"
+                        aria-label={`Download ${book.titleNepali}`}
+                      >
+                        <Download className="w-4 h-4" />
+                      </a>
+
+                      {isAdminOrTeacher && onDeleteBook && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteBook(book.id);
+                            showNotice(`पुस्तक "${book.titleNepali}" हटाइयो।`);
+                          }}
+                          className="p-2 text-rose-600 hover:text-white hover:bg-rose-600 rounded-lg border border-rose-200 transition-colors cursor-pointer"
+                          title="पुस्तक हटाउनुहोस्"
+                          aria-label={`Delete ${book.titleNepali}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -627,6 +932,322 @@ export const ClassHub: React.FC<ClassHubProps> = ({
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm"
                 >
                   असाइनमेन्ट बुझाउनुहोस्
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add PPTX / PDF / Google Slides Presentation Modal (Admin & Teachers) */}
+      {isAddDeckModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border-2 border-[#003893] max-w-lg w-full shadow-2xl overflow-hidden my-6">
+            <div className="gradient-nepal-flag text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-[#DC143C]">
+              <div>
+                <h4 className="text-sm font-extrabold">
+                  नयाँ PPTX / PDF / Google Slide थप्नुहोस् ({currentClass.titleNepali})
+                </h4>
+                <p className="text-[11px] text-blue-100">
+                  विद्यार्थीहरूलाई स्लाइड वा PDF मार्फत प्रत्यक्ष पढाउन अपलोड गर्नुहोस्
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddDeckModalOpen(false)}
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer"
+                aria-label="Close presentation upload modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCustomDeck} className="p-5 space-y-3.5 max-h-[75vh] overflow-y-auto">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  प्रस्तुति माध्यम (Presentation Type) *
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'google-slides', label: 'Google Slides' },
+                    { id: 'pptx-viewer', label: 'PowerPoint (.pptx)' },
+                    { id: 'pdf', label: 'PDF कागजात' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDeckSourceType(opt.id as ExternalViewerSource)}
+                      className={`py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        deckSourceType === opt.id
+                          ? 'bg-[#003893] text-white border-[#003893]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    शीर्षक (नेपालीमा) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={deckTitleNepali}
+                    onChange={(e) => setDeckTitleNepali(e.target.value)}
+                    placeholder="उदा: एकाइ २ - बल र गति"
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Title (English)
+                  </label>
+                  <input
+                    type="text"
+                    value={deckTitleEnglish}
+                    onChange={(e) => setDeckTitleEnglish(e.target.value)}
+                    placeholder="e.g. Force and Motion"
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  विषय (Subject)
+                </label>
+                <select
+                  value={deckSubject}
+                  onChange={(e) => setDeckSubject(e.target.value)}
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                >
+                  {AVAILABLE_TEACHER_SUBJECTS.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {deckSourceType === 'google-slides'
+                    ? 'Google Slides शेयर लिंक (https://docs.google.com/presentation/...)'
+                    : deckSourceType === 'pptx-viewer'
+                    ? 'PowerPoint (.pptx) URL वा तल फाइल अपलोड गर्नुहोस्'
+                    : 'PDF URL (वा Google Drive लिंक) वा तल फाइल अपलोड गर्नुहोस्'}
+                </label>
+                <div className="flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={deckExternalUrl.startsWith('data:') ? `[अपलोड गरिएको फाइल: ${deckUploadedFileName}]` : deckExternalUrl}
+                    onChange={(e) => {
+                      setDeckUploadedFileName('');
+                      setDeckExternalUrl(e.target.value);
+                    }}
+                    placeholder={
+                      deckSourceType === 'google-slides'
+                        ? 'https://docs.google.com/presentation/d/.../edit'
+                        : 'https://.../lesson.pptx वा फाइल छान्नुहोस्'
+                    }
+                    className="flex-1 text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center bg-slate-50">
+                <input
+                  type="file"
+                  id="hub-deck-file-upload"
+                  accept=".pdf,.pptx,.ppt"
+                  onChange={handleDeckFileUpload}
+                  className="hidden"
+                />
+                <label htmlFor="hub-deck-file-upload" className="cursor-pointer flex flex-col items-center">
+                  <FileUp className="w-6 h-6 text-[#003893] mb-1" />
+                  <span className="text-xs font-bold text-slate-800">
+                    {deckUploadedFileName
+                      ? `छानिएको फाइल: ${deckUploadedFileName}`
+                      : 'कम्प्युटर/मोबाइलबाट PPTX वा PDF फाइल अपलोड गर्नुहोस्'}
+                  </span>
+                  <span className="text-[10px] text-slate-500 mt-0.5">
+                    सपोर्टेड: .PDF, .PPTX, .PPT (अधिकतम 4MB लोकल भण्डारण)
+                  </span>
+                </label>
+              </div>
+
+              {deckError && (
+                <p className="text-xs text-rose-600 font-semibold">{deckError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddDeckModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  रद्द गर्नुहोस्
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#003893] hover:bg-[#002d75] text-white font-bold text-xs rounded-xl shadow-sm cursor-pointer"
+                >
+                  स्लाइड सेभ र प्रकाशित गर्नुहोस्
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Book / PDF Modal (Admin & Teachers) */}
+      {isAddBookModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border-2 border-emerald-600 max-w-lg w-full shadow-2xl overflow-hidden my-6">
+            <div className="bg-emerald-700 text-white px-5 py-3.5 flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-extrabold">
+                  नयाँ पुस्तक / अध्ययन PDF थप्नुहोस् ({currentClass.titleNepali})
+                </h4>
+                <p className="text-[11px] text-emerald-100">
+                  विद्यार्थीहरूले अनलाइन पढ्न र डाउनलोड गर्न मिल्ने सामग्री
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddBookModalOpen(false)}
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer"
+                aria-label="Close book upload modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCustomBook} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    पुस्तक नाम (नेपालीमा) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bookTitleNepali}
+                    onChange={(e) => setBookTitleNepali(e.target.value)}
+                    placeholder="उदा: विज्ञान विशेष नोट्स"
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Book Title (English)
+                  </label>
+                  <input
+                    type="text"
+                    value={bookTitleEnglish}
+                    onChange={(e) => setBookTitleEnglish(e.target.value)}
+                    placeholder="Science Special Notes"
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    श्रेणी (Category)
+                  </label>
+                  <select
+                    value={bookCategory}
+                    onChange={(e) => setBookCategory(e.target.value as BookItem['category'])}
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  >
+                    <option value="Textbook">Textbook</option>
+                    <option value="Lab Manual">Lab Manual</option>
+                    <option value="Curriculum Guide">Curriculum Guide</option>
+                    <option value="Reference Notes">Reference Notes</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    पृष्ठ संख्या (Pages)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={bookPages}
+                    onChange={(e) => setBookPages(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  प्रकाशन / लेखक (Publisher)
+                </label>
+                <input
+                  type="text"
+                  value={bookPublisher}
+                  onChange={(e) => setBookPublisher(e.target.value)}
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  PDF लिंक (ऐच्छिक) वा तल फाइल छान्नुहोस्
+                </label>
+                <input
+                  type="text"
+                  value={bookUrlOrData.startsWith('data:') ? '[PDF फाइल अपलोड भयो]' : bookUrlOrData}
+                  onChange={(e) => setBookUrlOrData(e.target.value)}
+                  placeholder="https://.../book.pdf"
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                />
+              </div>
+
+              <div className="border-2 border-dashed border-emerald-300 rounded-xl p-4 text-center bg-emerald-50/40">
+                <input
+                  type="file"
+                  id="hub-book-pdf-upload"
+                  accept=".pdf"
+                  onChange={handleBookFileUpload}
+                  className="hidden"
+                />
+                <label htmlFor="hub-book-pdf-upload" className="cursor-pointer flex flex-col items-center">
+                  <FileText className="w-6 h-6 text-emerald-600 mb-1" />
+                  <span className="text-xs font-bold text-slate-800">
+                    {bookUrlOrData.startsWith('data:')
+                      ? `PDF अपलोड तयार छ (${bookFileSize})`
+                      : 'PDF फाइल छनोट गर्नुहोस्'}
+                  </span>
+                </label>
+              </div>
+
+              {bookError && (
+                <p className="text-xs text-rose-600 font-semibold">{bookError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddBookModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  रद्द गर्नुहोस्
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm cursor-pointer"
+                >
+                  पुस्तक सेभ गर्नुहोस्
                 </button>
               </div>
             </form>

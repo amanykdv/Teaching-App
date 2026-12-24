@@ -85,6 +85,8 @@ export interface PresentationDeck {
   authorRole?: 'admin' | 'teacher';
   authorEmail?: string;
   authorIemis?: string;
+  sourceType?: 'interactive' | 'google-slides' | 'pptx-viewer' | 'pdf';
+  externalEmbedUrl?: string;
 }
 
 export interface BookItem {
@@ -96,6 +98,7 @@ export interface BookItem {
   pages: number;
   category: 'Textbook' | 'Lab Manual' | 'Curriculum Guide' | 'Reference Notes';
   downloadUrl?: string;
+  fileDataUrl?: string;
   fileSize: string;
   coverColor: string;
 }

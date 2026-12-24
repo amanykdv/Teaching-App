@@ -20,7 +20,22 @@ import {
   generatePptxExportBlob,
   TEACHER_WATERMARK,
 } from './utils/deckRules';
-import { checkIsAdmin, ADMIN_EMAIL } from './services/userService';
+import {
+  checkIsAdmin,
+  ADMIN_EMAIL,
+  syncUsersFromCloud,
+  canUserEditDeck,
+} from './services/userService';
+import {
+  testConnection,
+  signOutFirebase,
+  syncDeckToFirestore,
+  fetchDecksFromFirestore,
+  deleteDeckFromFirestore,
+  syncBookToFirestore,
+  fetchBooksFromFirestore,
+  deleteBookFromFirestore,
+} from './services/firebase';
 import { HeroSection } from './components/HeroSection';
 import { ClassHub } from './components/ClassHub';
 import { PdfToDeckPortal } from './components/PdfToDeckPortal';
@@ -51,15 +66,16 @@ import {
 } from 'lucide-react';
 
 export default function App() {
-  // User Authentication State: Default to Guest / Read-Only Mode if not saved
+  // User Authentication State: Stored in sessionStorage so closing the website auto-logs out
   const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('aman_yadav_user');
-    if (saved) {
-      try {
+    try {
+      localStorage.removeItem('aman_yadav_user');
+      const saved = sessionStorage.getItem('aman_yadav_session_user');
+      if (saved) {
         return JSON.parse(saved);
-      } catch (e) {
-        // fallback
       }
+    } catch {
+      // fallback to guest
     }
     return {
       id: 'guest-visitor',
@@ -76,27 +92,40 @@ export default function App() {
   const [selectedClassId, setSelectedClassId] = useState<string>('grade-10');
   const [classHubTab, setClassHubTab] = useState<'pptx' | 'books' | 'assignments' | 'homework'>('pptx');
 
+  // Track explicitly deleted sample/custom IDs so they don't resurrect on reload or cloud sync
+  const [deletedIds, setDeletedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('aman_yadav_deleted_ids');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
   // Decks state
   const [allDecks, setAllDecks] = useState<Record<string, PresentationDeck[]>>(() => {
     const saved = localStorage.getItem('aman_yadav_decks');
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        // Ensure grade-8 has GRADE_8_HEALTH_UNIT_5_DECK
-        const g8 = parsed['grade-8'] || [];
-        const hasHealthDeck = g8.some((d: PresentationDeck) => d.id === 'g8-health-unit5-reproductive');
-        if (!hasHealthDeck) {
-          parsed['grade-8'] = [
-            ...INITIAL_DECKS['grade-8'],
-            ...g8.filter((d: PresentationDeck) => d.id !== 'g8-health-unit5-reproductive'),
-          ];
-        }
-        return parsed;
-      } catch (e) {
+        return JSON.parse(saved);
+      } catch {
         // fallback
       }
     }
     return INITIAL_DECKS;
+  });
+
+  // Books state (Admin/Teachers can add or delete books/PDFs)
+  const [allBooks, setAllBooks] = useState<Record<string, BookItem[]>>(() => {
+    const saved = localStorage.getItem('aman_yadav_books');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        // fallback
+      }
+    }
+    return INITIAL_BOOKS;
   });
 
   // Homework state
@@ -134,14 +163,35 @@ export default function App() {
     'all' | 'pptx' | 'books' | 'homework' | 'leaderboard' | 'pdf' | 'roadmap'
   >('all');
 
-  // Save changes to localStorage
+  // Save session auth in sessionStorage (auto-logout when website/browser is closed)
   useEffect(() => {
-    localStorage.setItem('aman_yadav_user', JSON.stringify(currentUser));
+    localStorage.removeItem('aman_yadav_user');
+    if (currentUser.role === 'guest' || !currentUser.isVerified) {
+      sessionStorage.removeItem('aman_yadav_session_user');
+    } else {
+      sessionStorage.setItem('aman_yadav_session_user', JSON.stringify(currentUser));
+    }
   }, [currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('aman_yadav_decks', JSON.stringify(allDecks));
+    localStorage.setItem('aman_yadav_deleted_ids', JSON.stringify(deletedIds));
+  }, [deletedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aman_yadav_decks', JSON.stringify(allDecks));
+    } catch {
+      // Ignore quota exceeded for large embedded files
+    }
   }, [allDecks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aman_yadav_books', JSON.stringify(allBooks));
+    } catch {
+      // Ignore quota exceeded
+    }
+  }, [allBooks]);
 
   useEffect(() => {
     localStorage.setItem('aman_yadav_homework', JSON.stringify(allHomeworks));
@@ -151,12 +201,65 @@ export default function App() {
     localStorage.setItem('aman_yadav_assignments', JSON.stringify(allAssignments));
   }, [allAssignments]);
 
+  // Sync Users, Decks & Books with Google Firebase Firestore on startup
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const ok = await testConnection();
+      if (!ok || !active) return;
+
+      await syncUsersFromCloud();
+
+      const cloudDecks = await fetchDecksFromFirestore();
+      if (active && cloudDecks.length > 0) {
+        setAllDecks((prev) => {
+          const next = { ...prev };
+          for (const cd of cloudDecks) {
+            if (deletedIds.includes(cd.id)) continue;
+            const list = next[cd.classId] || [];
+            const idx = list.findIndex((d) => d.id === cd.id);
+            if (idx >= 0) {
+              list[idx] = { ...list[idx], ...cd };
+              next[cd.classId] = [...list];
+            } else {
+              next[cd.classId] = [cd, ...list];
+            }
+          }
+          return next;
+        });
+      }
+
+      const cloudBooks = await fetchBooksFromFirestore();
+      if (active && cloudBooks.length > 0) {
+        setAllBooks((prev) => {
+          const next = { ...prev };
+          for (const cb of cloudBooks) {
+            if (deletedIds.includes(cb.id)) continue;
+            const list = next[cb.classId] || [];
+            const idx = list.findIndex((b) => b.id === cb.id);
+            if (idx >= 0) {
+              list[idx] = { ...list[idx], ...cb };
+              next[cb.classId] = [...list];
+            } else {
+              next[cb.classId] = [cb, ...list];
+            }
+          }
+          return next;
+        });
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const isAdmin = checkIsAdmin(currentUser);
   const isGuest = currentUser.role === 'guest' || !currentUser.isVerified;
 
   // Derived current class items
   const currentClassDecks = allDecks[selectedClassId] || [];
-  const currentClassBooks = INITIAL_BOOKS[selectedClassId] || [];
+  const currentClassBooks = allBooks[selectedClassId] || [];
   const currentClassAssignments = allAssignments[selectedClassId] || [];
   const currentClassHomeworks = allHomeworks[selectedClassId] || [];
 
@@ -165,7 +268,7 @@ export default function App() {
   const rankedStudents = calculateLeaderboardRanks(rawClassStudents);
   const currentClassObj = CLASSES_LIST.find((c) => c.id === selectedClassId) || CLASSES_LIST[0];
 
-  // Handler: New Deck created from PDF Portal or Teacher Deck Creator
+  // Handler: New Deck created from PDF Portal, Google Slides / PPTX uploader, or Teacher Deck Creator
   const handleDeckCreated = (deck: PresentationDeck) => {
     setAllDecks((prev) => {
       const classId = deck.classId;
@@ -175,6 +278,7 @@ export default function App() {
         [classId]: [deck, ...existing],
       };
     });
+    syncDeckToFirestore(deck).catch(() => {});
     setSelectedClassId(deck.classId);
     setClassHubTab('pptx');
     setActiveNav('pptx');
@@ -194,7 +298,37 @@ export default function App() {
       }
       return prev;
     });
+    syncDeckToFirestore(updatedDeck).catch(() => {});
     setActivePresenterDeck(updatedDeck);
+  };
+
+  // Handler: Delete deck (sample or custom)
+  const handleDeleteDeck = (deckId: string) => {
+    setAllDecks((prev) => ({
+      ...prev,
+      [selectedClassId]: (prev[selectedClassId] || []).filter((d) => d.id !== deckId),
+    }));
+    setDeletedIds((prev) => (prev.includes(deckId) ? prev : [...prev, deckId]));
+    deleteDeckFromFirestore(deckId).catch(() => {});
+  };
+
+  // Handler: Add new Book / PDF
+  const handleAddBook = (book: BookItem) => {
+    setAllBooks((prev) => ({
+      ...prev,
+      [book.classId]: [book, ...(prev[book.classId] || [])],
+    }));
+    syncBookToFirestore(book).catch(() => {});
+  };
+
+  // Handler: Delete Book / PDF
+  const handleDeleteBook = (bookId: string) => {
+    setAllBooks((prev) => ({
+      ...prev,
+      [selectedClassId]: (prev[selectedClassId] || []).filter((b) => b.id !== bookId),
+    }));
+    setDeletedIds((prev) => (prev.includes(bookId) ? prev : [...prev, bookId]));
+    deleteBookFromFirestore(bookId).catch(() => {});
   };
 
   // Handler: Toggle homework task completion
@@ -246,9 +380,11 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  // Handle Logout (Resets to Guest mode)
+  // Handle Logout (Resets to Guest mode & signs out Firebase)
   const handleLogout = () => {
+    sessionStorage.removeItem('aman_yadav_session_user');
     localStorage.removeItem('aman_yadav_user');
+    signOutFirebase().catch(() => {});
     setCurrentUser({
       id: 'guest-visitor',
       role: 'guest',
@@ -475,17 +611,17 @@ export default function App() {
               onToggleHomework={handleToggleHomework}
               onSubmitAssignment={handleSubmitAssignment}
               onAddNewDeckPrompt={() => {
-                if (isAdmin) {
-                  setActiveNav('pdf');
-                  scrollToSection('pdf-portal-section');
-                } else if (currentUser.role === 'teacher') {
-                  // Direct prompt or open auth if needed
+                if (isAdmin || currentUser.role === 'teacher') {
                   setActiveNav('pdf');
                   scrollToSection('pdf-portal-section');
                 } else {
                   setIsAuthModalOpen(true);
                 }
               }}
+              onAddCustomDeck={handleDeckCreated}
+              onDeleteDeck={handleDeleteDeck}
+              onAddBook={handleAddBook}
+              onDeleteBook={handleDeleteBook}
               onExportPptx={handleExportPptx}
               activeTabProp={classHubTab}
               onTabChange={(t) => setClassHubTab(t)}
@@ -519,6 +655,7 @@ export default function App() {
         <PresentationViewerModal
           deck={activePresenterDeck}
           userRole={currentUser.role}
+          canEdit={canUserEditDeck(currentUser, activePresenterDeck)}
           onClose={() => setActivePresenterDeck(null)}
           onUpdateDeck={handleUpdateDeck}
           onExportPptx={handleExportPptx}

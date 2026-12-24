@@ -130,6 +130,44 @@ export function saveAllUsers(users: UserProfile[]): void {
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(users));
 }
 
+function syncUserAsync(user: UserProfile) {
+  if (typeof window === 'undefined') return;
+  import('./firebase')
+    .then((m) => m.syncUserToFirestore(user))
+    .catch(() => {});
+}
+
+function deleteUserAsync(userId: string) {
+  if (typeof window === 'undefined') return;
+  import('./firebase')
+    .then((m) => m.deleteUserFromFirestore(userId))
+    .catch(() => {});
+}
+
+export async function syncUsersFromCloud(): Promise<UserProfile[]> {
+  const localUsers = getAllUsers();
+  if (typeof window === 'undefined') return localUsers;
+  try {
+    const fb = await import('./firebase');
+    const cloudUsers = await fb.fetchUsersFromFirestore();
+    if (cloudUsers.length === 0) {
+      // Seed local users to cloud on first sync
+      for (const u of localUsers) {
+        fb.syncUserToFirestore(u).catch(() => {});
+      }
+      return localUsers;
+    }
+    const mergedMap = new Map<string, UserProfile>();
+    for (const u of localUsers) mergedMap.set(u.id, u);
+    for (const cu of cloudUsers) mergedMap.set(cu.id, cu);
+    const merged = Array.from(mergedMap.values());
+    saveAllUsers(merged);
+    return merged;
+  } catch {
+    return localUsers;
+  }
+}
+
 export function registerUser(payload: {
   fullName: string;
   emailOrPhone: string;
@@ -151,7 +189,6 @@ export function registerUser(payload: {
   );
 
   if (existing) {
-    // update password or details
     const updated: UserProfile = {
       ...existing,
       ...payload,
@@ -161,6 +198,7 @@ export function registerUser(payload: {
       isVerified: true,
     };
     saveAllUsers(users.map((u) => (u.id === existing.id ? updated : u)));
+    syncUserAsync(updated);
     return updated;
   }
 
@@ -183,7 +221,55 @@ export function registerUser(payload: {
 
   users.push(newUser);
   saveAllUsers(users);
+  syncUserAsync(newUser);
   return newUser;
+}
+
+export function loginOrRegisterWithGoogle(payload: {
+  email: string;
+  fullName: string;
+  avatarUrl?: string;
+  role: 'teacher' | 'student';
+  classId?: string;
+  rollNumber?: string;
+}): UserProfile {
+  const users = getAllUsers();
+  const cleanEmail = payload.email.trim().toLowerCase();
+
+  // If Google account is Admin Aman Yadav
+  if (cleanEmail === ADMIN_EMAIL.toLowerCase()) {
+    const adminUser = users.find((u) => u.role === 'admin') || INITIAL_USERS[0];
+    const updatedAdmin: UserProfile = {
+      ...adminUser,
+      avatarUrl: payload.avatarUrl || adminUser.avatarUrl,
+      isVerified: true,
+    };
+    saveAllUsers(users.map((u) => (u.id === updatedAdmin.id ? updatedAdmin : u)));
+    syncUserAsync(updatedAdmin);
+    return updatedAdmin;
+  }
+
+  const existing = users.find((u) => u.emailOrPhone.trim().toLowerCase() === cleanEmail);
+  if (existing) {
+    const updated: UserProfile = {
+      ...existing,
+      avatarUrl: payload.avatarUrl || existing.avatarUrl,
+      isVerified: true,
+    };
+    saveAllUsers(users.map((u) => (u.id === existing.id ? updated : u)));
+    syncUserAsync(updated);
+    return updated;
+  }
+
+  return registerUser({
+    fullName: payload.fullName || cleanEmail.split('@')[0],
+    emailOrPhone: payload.email.trim(),
+    password: 'google-oauth-verified',
+    role: payload.role,
+    avatarUrl: payload.avatarUrl,
+    classId: payload.role === 'student' ? payload.classId || 'grade-10' : undefined,
+    rollNumber: payload.role === 'student' ? payload.rollNumber || '१' : undefined,
+  });
 }
 
 export function loginUser(
@@ -197,11 +283,11 @@ export function loginUser(
   if (
     cleanInput === ADMIN_EMAIL.toLowerCase() ||
     cleanInput === ADMIN_PHONE ||
-    cleanInput === '9844050506' ||
-    cleanInput === 'aman'
+    cleanInput === `+977 ${ADMIN_PHONE}` ||
+    cleanInput === `+977${ADMIN_PHONE}`
   ) {
     const adminUser = users.find((u) => u.role === 'admin') || INITIAL_USERS[0];
-    if (password && password.trim() && password.trim() !== adminUser.password && password.trim() !== '9844') {
+    if (!password || !password.trim() || password.trim() !== adminUser.password) {
       return { success: false, message: 'गलत पासवर्ड प्रविष्ट गरियो। कृपया जाँच गर्नुहोस्।' };
     }
     return { success: true, user: adminUser };
@@ -210,6 +296,7 @@ export function loginUser(
   const user = users.find(
     (u) =>
       u.emailOrPhone.trim().toLowerCase() === cleanInput ||
+      u.emailOrPhone.trim().toLowerCase() === `+977 ${cleanInput}` ||
       (u.iemisCode && u.iemisCode.trim().toLowerCase() === cleanInput)
   );
 
@@ -220,10 +307,10 @@ export function loginUser(
     };
   }
 
-  if (password && password.trim() && user.password && user.password !== password.trim()) {
+  if (!password || !password.trim() || (user.password && user.password !== password.trim())) {
     return {
       success: false,
-      message: 'पासवर्ड मिलेन। कृपया सही पासवर्ड वा OTP प्रयोग गर्नुहोस्।',
+      message: 'पासवर्ड मिलेन। कृपया सही पासवर्ड वा Google लगइन प्रयोग गर्नुहोस्।',
     };
   }
 
@@ -241,6 +328,7 @@ export function updateUser(id: string, updates: Partial<UserProfile>): UserProfi
   };
   users[idx] = updated;
   saveAllUsers(users);
+  syncUserAsync(updated);
   return updated;
 }
 
@@ -249,6 +337,7 @@ export function deleteUser(id: string): boolean {
   const filtered = users.filter((u) => u.id !== id);
   if (filtered.length !== users.length) {
     saveAllUsers(filtered);
+    deleteUserAsync(id);
     return true;
   }
   return false;
