@@ -25,7 +25,7 @@ import {
 
 import { GRADE_8_HEALTH_UNIT_5_DECK } from '../data/grade8HealthDeck';
 import { UserProfile } from '../types';
-import { checkIsAdmin } from '../services/userService';
+import { checkIsAdmin, ADMIN_EMAIL } from '../services/userService';
 
 interface PdfToDeckPortalProps {
   onDeckCreated: (deck: PresentationDeck) => void;
@@ -179,7 +179,7 @@ export const PdfToDeckPortal: React.FC<PdfToDeckPortalProps> = ({
           authorId: currentUser?.id || 'admin-aman-yadav',
           authorName: currentUser?.fullName || 'श्री अमन यादव (विज्ञान शिक्षक)',
           authorRole: 'admin',
-          authorEmail: currentUser?.emailOrPhone || 'amanydv.k@gmail.com',
+          authorEmail: currentUser?.emailOrPhone || ADMIN_EMAIL,
           authorIemis: currentUser?.iemisCode || 'T-MUSH-9844',
         });
       }
@@ -207,45 +207,7 @@ export const PdfToDeckPortal: React.FC<PdfToDeckPortalProps> = ({
   };
 
   if (!isAdmin) {
-    return (
-      <div className="bg-white rounded-2xl border-2 border-[#003893] shadow-md overflow-hidden p-6 sm:p-8">
-        <div className="flex flex-col items-center justify-center text-center py-10 max-w-xl mx-auto space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-red-100 border-2 border-[#DC143C] text-[#DC143C] flex items-center justify-center shadow-lg">
-            <Lock className="w-8 h-8" />
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DC143C]/10 text-[#DC143C] text-xs font-bold border border-[#DC143C]/20 uppercase tracking-wider">
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>व्यवस्थापक मात्र पहुँच (Admin Access Only)</span>
-          </div>
-
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-            PDF-to-Deck रूपान्तरण पोर्टल (NotebookLM-Style Slide Generator)
-          </h2>
-
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            यो स्लाइड जेनेरेटर सेक्सन केवल मुख्य व्यवस्थापक <strong className="text-[#003893]">श्री अमन यादव (विज्ञान शिक्षक)</strong> का लागि मात्र सुरक्षित गरिएको छ।
-            नयाँ PDF पाठ्यपुस्तकलाई आधिकारिक रूपमा स्लाइड तथा क्विज डेकमा रूपान्तरण गर्न व्यवस्थापकको रूपमा लगइन गर्नुहोस्।
-          </p>
-
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-left w-full space-y-1">
-            <div className="font-bold text-slate-800">सूचना तथा नियमहरू:</div>
-            <div>• विद्यार्थी तथा अन्य शिक्षकहरूले माथिको <strong>कक्षा हब (Class Hub)</strong> बाट सबै उपलब्ध PPTX स्लाइडहरू खुला रूपमा अध्ययन तथा प्रस्तुति गर्न सक्नुहुन्छ।</div>
-            <div>• अन्य शिक्षकहरूले आफ्नै कक्षा र विषयका स्लाइडहरू सिर्जना तथा सम्पादन गर्न पाउनुहुन्छ।</div>
-          </div>
-
-          {onOpenAuthForAdmin && (
-            <button
-              onClick={onOpenAuthForAdmin}
-              className="mt-2 px-6 py-2.5 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>श्री अमन यादव (व्यवस्थापक) लगइन गर्नुहोस्</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (

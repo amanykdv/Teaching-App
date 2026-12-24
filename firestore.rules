@@ -1,11 +1,178 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if true;
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
     }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && isEmailVerified() && request.auth.token.email == 'amanydv.k@gmail.com';
+    }
+
+    // --- Schema Validation Helpers ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'role', 'fullName', 'emailOrPhone', 'isVerified'])
+        && data.keys().hasOnly([
+          'id', 'role', 'fullName', 'emailOrPhone', 'password', 'iemisCode',
+          'avatarUrl', 'classId', 'rollNumber', 'assignedClasses',
+          'assignedSubjects', 'isVerified', 'points', 'createdAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.role is string && data.role in ['admin', 'teacher', 'student', 'guest'] && data.role.size() <= 20
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 200
+        && data.emailOrPhone is string && data.emailOrPhone.size() >= 3 && data.emailOrPhone.size() <= 150
+        && data.isVerified is bool
+        && (!('password' in data) || (data.password is string && data.password.size() <= 128))
+        && (!('iemisCode' in data) || (data.iemisCode is string && data.iemisCode.size() <= 64))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 250000))
+        && (!('classId' in data) || (data.classId is string && data.classId.size() <= 32))
+        && (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 16))
+        && (!('assignedClasses' in data) || (data.assignedClasses is list && data.assignedClasses.size() <= 10 && (data.assignedClasses.size() == 0 || data.assignedClasses[0] is string)))
+        && (!('assignedSubjects' in data) || (data.assignedSubjects is list && data.assignedSubjects.size() <= 15 && (data.assignedSubjects.size() == 0 || data.assignedSubjects[0] is string)))
+        && (!('points' in data) || (data.points is number && data.points >= 0 && data.points <= 1000000))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 32));
+    }
+
+    function isValidDeck(data) {
+      return data.keys().hasAll([
+          'id', 'classId', 'title', 'titleNepali', 'subject', 'topic',
+          'dateCreated', 'pageCount', 'slideCount', 'slides', 'isVerifiedByTeacher', 'tags'
+        ])
+        && data.keys().hasOnly([
+          'id', 'classId', 'title', 'titleNepali', 'subject', 'topic',
+          'dateCreated', 'pageCount', 'slideCount', 'slides', 'pdfOriginalName',
+          'isVerifiedByTeacher', 'tags', 'authorId', 'authorName', 'authorRole',
+          'authorEmail', 'authorIemis', 'sourceType', 'externalEmbedUrl'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.titleNepali is string && data.titleNepali.size() >= 1 && data.titleNepali.size() <= 300
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 300
+        && data.dateCreated is string && data.dateCreated.size() <= 32
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 500
+        && data.slideCount is number && data.slideCount >= 1 && data.slideCount <= 500
+        && data.slides is list && data.slides.size() <= 100
+        && data.isVerifiedByTeacher is bool
+        && data.tags is list && data.tags.size() <= 15 && (data.tags.size() == 0 || data.tags[0] is string)
+        && (!('pdfOriginalName' in data) || (data.pdfOriginalName is string && data.pdfOriginalName.size() <= 300))
+        && (!('authorId' in data) || (data.authorId is string && data.authorId.size() <= 128))
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 200))
+        && (!('authorRole' in data) || (data.authorRole is string && data.authorRole in ['admin', 'teacher'] && data.authorRole.size() <= 20))
+        && (!('authorEmail' in data) || (data.authorEmail is string && data.authorEmail.size() <= 150))
+        && (!('authorIemis' in data) || (data.authorIemis is string && data.authorIemis.size() <= 64))
+        && (!('sourceType' in data) || (data.sourceType is string && data.sourceType in ['interactive', 'google-slides', 'pptx-viewer', 'pdf'] && data.sourceType.size() <= 32))
+        && (!('externalEmbedUrl' in data) || (data.externalEmbedUrl is string && data.externalEmbedUrl.size() <= 600000));
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll([
+          'id', 'classId', 'title', 'titleNepali', 'publisher', 'pages', 'category', 'fileSize', 'coverColor'
+        ])
+        && data.keys().hasOnly([
+          'id', 'classId', 'title', 'titleNepali', 'publisher', 'pages', 'category',
+          'downloadUrl', 'fileDataUrl', 'fileSize', 'coverColor'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.titleNepali is string && data.titleNepali.size() >= 1 && data.titleNepali.size() <= 300
+        && data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 200
+        && data.pages is number && data.pages >= 1 && data.pages <= 5000
+        && data.category is string && data.category in ['Textbook', 'Lab Manual', 'Curriculum Guide', 'Reference Notes'] && data.category.size() <= 40
+        && data.fileSize is string && data.fileSize.size() <= 40
+        && data.coverColor is string && data.coverColor.size() <= 32
+        && (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 2048))
+        && (!('fileDataUrl' in data) || (data.fileDataUrl is string && data.fileDataUrl.size() <= 600000));
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin() ||
+        (isSignedIn() && isEmailVerified() && (request.auth.uid == userId || existing().emailOrPhone == request.auth.token.email))
+      );
+      allow list: if isAdmin() || (isSignedIn() && isEmailVerified() && existing().emailOrPhone == request.auth.token.email);
+      allow create: if isValidId(userId) && isSignedIn() && isEmailVerified() && isValidUser(incoming()) && (
+        isAdmin() ||
+        (incoming().role in ['student', 'teacher'] && incoming().emailOrPhone == request.auth.token.email)
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isEmailVerified() && isValidUser(incoming()) && incoming().id == existing().id && (
+        isAdmin() ||
+        (
+          existing().emailOrPhone == request.auth.token.email &&
+          incoming().role == existing().role &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'avatarUrl', 'iemisCode', 'classId', 'rollNumber',
+            'assignedClasses', 'assignedSubjects', 'points', 'password'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
     match /decks/{deckId} {
-      allow read, write: if true;
+      allow get: if isValidId(deckId);
+      allow list: if true;
+      allow create: if isValidId(deckId) && isSignedIn() && isEmailVerified() && isValidDeck(incoming()) && (
+        isAdmin() ||
+        (incoming().authorRole == 'teacher' && incoming().authorEmail == request.auth.token.email)
+      );
+      allow update: if isValidId(deckId) && isSignedIn() && isEmailVerified() && isValidDeck(incoming()) && incoming().id == existing().id && (
+        isAdmin() ||
+        (
+          existing().authorEmail == request.auth.token.email &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'titleNepali', 'subject', 'topic', 'pageCount',
+            'slideCount', 'slides', 'tags', 'sourceType', 'externalEmbedUrl'
+          ])
+        )
+      );
+      allow delete: if isValidId(deckId) && isSignedIn() && isEmailVerified() && (
+        isAdmin() || existing().authorEmail == request.auth.token.email
+      );
+    }
+
+    match /books/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if true;
+      allow create: if isValidId(bookId) && isSignedIn() && isEmailVerified() && isValidBook(incoming());
+      allow update: if isValidId(bookId) && isSignedIn() && isEmailVerified() && isValidBook(incoming()) && incoming().id == existing().id && (
+        isAdmin() ||
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'titleNepali', 'publisher', 'pages', 'category',
+          'downloadUrl', 'fileDataUrl', 'fileSize', 'coverColor'
+        ])
+      );
+      allow delete: if isValidId(bookId) && isSignedIn() && isEmailVerified();
     }
   }
 }

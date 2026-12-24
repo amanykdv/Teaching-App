@@ -1,37 +1,100 @@
 {
   "entities": {
     "User": {
-      "id": "string",
-      "role": "string",
-      "fullName": "string",
-      "emailOrPhone": "string",
-      "password": "string",
-      "iemisCode": "string",
-      "classId": "string",
-      "rollNumber": "string",
-      "isVerified": "boolean"
+      "title": "User",
+      "description": "Registered teacher, admin, or student profile in the educational portal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student", "guest"], "maxLength": 20 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "emailOrPhone": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "password": { "type": "string", "maxLength": 128 },
+        "iemisCode": { "type": "string", "maxLength": 64 },
+        "avatarUrl": { "type": "string", "maxLength": 250000 },
+        "classId": { "type": "string", "maxLength": 32 },
+        "rollNumber": { "type": "string", "maxLength": 16 },
+        "assignedClasses": { "type": "array" },
+        "assignedSubjects": { "type": "array" },
+        "isVerified": { "type": "boolean" },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "role", "fullName", "emailOrPhone", "isVerified"]
     },
     "PresentationDeck": {
-      "id": "string",
-      "classId": "string",
-      "title": "string",
-      "titleNepali": "string",
-      "subject": "string",
-      "authorId": "string"
+      "title": "PresentationDeck",
+      "description": "Interactive science slide deck, Google Slides, PPTX, or PDF lesson deck.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 300 },
+        "titleNepali": { "type": "string", "maxLength": 300 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "topic": { "type": "string", "maxLength": 300 },
+        "dateCreated": { "type": "string", "maxLength": 32 },
+        "pageCount": { "type": "number" },
+        "slideCount": { "type": "number" },
+        "slides": { "type": "array" },
+        "pdfOriginalName": { "type": "string", "maxLength": 300 },
+        "isVerifiedByTeacher": { "type": "boolean" },
+        "tags": { "type": "array" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 200 },
+        "authorRole": { "type": "string", "enum": ["admin", "teacher"], "maxLength": 20 },
+        "authorEmail": { "type": "string", "maxLength": 150 },
+        "authorIemis": { "type": "string", "maxLength": 64 },
+        "sourceType": { "type": "string", "enum": ["interactive", "google-slides", "pptx-viewer", "pdf"], "maxLength": 32 },
+        "externalEmbedUrl": { "type": "string", "maxLength": 600000 }
+      },
+      "required": [
+        "id",
+        "classId",
+        "title",
+        "titleNepali",
+        "subject",
+        "topic",
+        "dateCreated",
+        "pageCount",
+        "slideCount",
+        "slides",
+        "isVerifiedByTeacher",
+        "tags"
+      ]
+    },
+    "BookItem": {
+      "title": "BookItem",
+      "description": "Digital textbook, lab manual, or PDF reference note per class.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 300 },
+        "titleNepali": { "type": "string", "maxLength": 300 },
+        "publisher": { "type": "string", "maxLength": 200 },
+        "pages": { "type": "number" },
+        "category": { "type": "string", "enum": ["Textbook", "Lab Manual", "Curriculum Guide", "Reference Notes"], "maxLength": 40 },
+        "downloadUrl": { "type": "string", "maxLength": 2048 },
+        "fileDataUrl": { "type": "string", "maxLength": 600000 },
+        "fileSize": { "type": "string", "maxLength": 40 },
+        "coverColor": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "classId", "title", "titleNepali", "publisher", "pages", "category", "fileSize", "coverColor"]
     }
   },
   "firestore": {
-    "paths": {
-      "users/{userId}": {
-        "schema": "User",
-        "read": "true",
-        "write": "true"
-      },
-      "decks/{deckId}": {
-        "schema": "PresentationDeck",
-        "read": "true",
-        "write": "true"
-      }
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Registered user accounts and credentials accessible to Admin and account owner."
+    },
+    "/decks/{deckId}": {
+      "schema": { "$ref": "#/entities/PresentationDeck" },
+      "description": "Class-level slide decks, Google Slides, PPTX, and PDF lessons."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/BookItem" },
+      "description": "Textbooks, lab manuals, and PDF reference books per class."
     }
   }
 }

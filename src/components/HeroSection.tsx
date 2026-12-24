@@ -21,12 +21,14 @@ interface HeroSectionProps {
   onExploreClasses: () => void;
   onOpenPdfPortal: () => void;
   onOpenAuth: () => void;
+  isAdmin?: boolean;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   onExploreClasses,
   onOpenPdfPortal,
   onOpenAuth,
+  isAdmin = false,
 }) => {
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -100,13 +102,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <span>कक्षा हब हेर्नुहोस् (Explore Classes 6-10)</span>
               </button>
 
-              <button
-                onClick={onOpenPdfPortal}
-                className="py-3 px-5 bg-[#003893] hover:bg-[#002d75] text-white font-bold text-xs sm:text-sm rounded-xl border border-blue-400/30 transition-all flex items-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>PDF-to-Deck पोर्टल (AI Presentation)</span>
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={onOpenPdfPortal}
+                  className="py-3 px-5 bg-[#003893] hover:bg-[#002d75] text-white font-bold text-xs sm:text-sm rounded-xl border border-blue-400/30 transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>PDF-to-Deck पोर्टल (AI Presentation)</span>
+                </button>
+              )}
             </div>
 
             {/* Portfolio Social Hubs Channels (YouTube, Facebook, WhatsApp) */}

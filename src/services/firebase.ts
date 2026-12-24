@@ -116,6 +116,7 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
 }
 
 export async function syncUserToFirestore(user: UserProfile): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     const cleanUser = stripUndefined({ ...user });
     // Avoid storing huge base64 avatars directly if over 200KB
@@ -129,6 +130,7 @@ export async function syncUserToFirestore(user: UserProfile): Promise<void> {
 }
 
 export async function fetchUsersFromFirestore(): Promise<UserProfile[]> {
+  if (!auth.currentUser) return [];
   try {
     const q = query(collection(db, 'users'), limit(100));
     const snap = await getDocs(q);
@@ -140,6 +142,7 @@ export async function fetchUsersFromFirestore(): Promise<UserProfile[]> {
 }
 
 export async function deleteUserFromFirestore(userId: string): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     await deleteDoc(doc(db, 'users', userId));
   } catch (error) {
@@ -148,6 +151,7 @@ export async function deleteUserFromFirestore(userId: string): Promise<void> {
 }
 
 export async function syncDeckToFirestore(deck: PresentationDeck): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     const cleanDeck = stripUndefined({ ...deck });
     // Strip large local data URLs if > 500KB so Firestore 1MB limit isn't exceeded
@@ -172,6 +176,7 @@ export async function fetchDecksFromFirestore(): Promise<PresentationDeck[]> {
 }
 
 export async function deleteDeckFromFirestore(deckId: string): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     await deleteDoc(doc(db, 'decks', deckId));
   } catch (error) {
@@ -180,6 +185,7 @@ export async function deleteDeckFromFirestore(deckId: string): Promise<void> {
 }
 
 export async function syncBookToFirestore(book: BookItem): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     const cleanBook = stripUndefined({ ...book });
     if (cleanBook.fileDataUrl && cleanBook.fileDataUrl.length > 500_000) {
@@ -203,6 +209,7 @@ export async function fetchBooksFromFirestore(): Promise<BookItem[]> {
 }
 
 export async function deleteBookFromFirestore(bookId: string): Promise<void> {
+  if (!auth.currentUser) return;
   try {
     await deleteDoc(doc(db, 'books', bookId));
   } catch (error) {

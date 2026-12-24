@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserProfile, UserRole } from '../types';
 import {
   registerUser,
@@ -10,6 +10,7 @@ import {
   getAllUsers,
   updateUser,
   loginOrRegisterWithGoogle,
+  verifyAdminPassword,
 } from '../services/userService';
 import { signInWithGooglePopup } from '../services/firebase';
 import {
@@ -54,7 +55,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [role, setRole] = useState<'teacher' | 'student'>(
     initialRole === 'teacher' || initialRole === 'admin' ? 'teacher' : 'student'
   );
-  const [step, setStep] = useState<'form' | 'otp' | 'resetNewPassword'>('form');
+  const [step, setStep] = useState<'form' | 'otp' | 'resetNewPassword' | 'adminPasswordConfirm'>('form');
 
   // Form fields
   const [fullName, setFullName] = useState('');
@@ -62,6 +63,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [pendingAdminGoogleUser, setPendingAdminGoogleUser] = useState<{
+    email: string;
+    fullName: string;
+    avatarUrl?: string;
+  } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [iemisCode, setIemisCode] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -83,6 +90,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
+
+  // Always clear sensitive inputs and reset step whenever modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setStep('form');
+      setPassword('');
+      setNewPassword('');
+      setAdminConfirmPassword('');
+      setPendingAdminGoogleUser(null);
+      setOtpCode('');
+      setErrorMessage('');
+      setSuccessNotice('');
+    }
+  }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
 
@@ -181,6 +203,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMessage('कृपया मोबाइल नम्बर वा इमेल प्रविष्ट गर्नुहोस्।');
       return;
     }
+    if (
+      finalContact.toLowerCase() === ADMIN_EMAIL.toLowerCase() ||
+      finalContact === ADMIN_PHONE ||
+      finalContact === `+977 ${ADMIN_PHONE}`
+    ) {
+      setErrorMessage('एडमिन खाता पहिले नै सुरक्षित छ। कृपया लगइन ट्याबबाट पासवर्ड प्रयोग गर्नुहोस्।');
+      return;
+    }
     if (!password.trim() || password.length < 4) {
       setErrorMessage('कृपया कम्तीमा ४ अक्षरको पासवर्ड राख्नुहोस्।');
       return;
@@ -265,7 +295,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setTimeout(() => {
         setMode('login');
         setStep('form');
-        setPassword(newPassword.trim());
+        setPassword('');
         setSuccessNotice('');
       }, 1000);
     } else {
@@ -284,6 +314,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMessage('Google खाताबाट इमेल प्राप्त हुन सकेन। कृपया पुनः प्रयास गर्नुहोस्।');
         return;
       }
+
+      // Security gate: Admin must ALWAYS enter password explicitly — never single-click auto-login
+      if (fbUser.email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+        setPendingAdminGoogleUser({
+          email: fbUser.email,
+          fullName: fbUser.displayName || 'श्री अमन यादव',
+          avatarUrl: fbUser.photoURL || undefined,
+        });
+        setAdminConfirmPassword('');
+        setStep('adminPasswordConfirm');
+        return;
+      }
+
       const loggedUser = loginOrRegisterWithGoogle({
         email: fbUser.email,
         fullName: fbUser.displayName || fbUser.email.split('@')[0],
@@ -309,6 +352,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     } finally {
       setIsGoogleLoading(false);
     }
+  };
+
+  const handleConfirmAdminGooglePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage('');
+    if (!verifyAdminPassword(adminConfirmPassword)) {
+      setErrorMessage('गलत एडमिन पासवर्ड! पासवर्ड नमिलेसम्म एडमिन लगइन हुँदैन।');
+      return;
+    }
+    if (!pendingAdminGoogleUser) {
+      setStep('form');
+      return;
+    }
+    const loggedUser = loginOrRegisterWithGoogle({
+      email: pendingAdminGoogleUser.email,
+      fullName: pendingAdminGoogleUser.fullName,
+      avatarUrl: pendingAdminGoogleUser.avatarUrl,
+      role: 'teacher',
+      adminPassword: adminConfirmPassword,
+    });
+    setSuccessNotice(`नमस्ते ${loggedUser.fullName}! स्वागत छ।`);
+    setTimeout(() => {
+      onAuthSuccess(loggedUser);
+      onClose();
+    }, 450);
   };
 
   return (
@@ -760,6 +828,67 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ← पछाडि जानुहोस्
                 </button>
                 <span className="text-[11px] text-slate-400">पुनः कोड पठाउनुहोस्</span>
+              </div>
+            </form>
+          ) : step === 'adminPasswordConfirm' ? (
+            /* Mandatory Admin Password Gate after Google Sign-In */
+            <form onSubmit={handleConfirmAdminGooglePassword} className="space-y-4 py-2">
+              <div className="text-center">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-red-100 text-[#DC143C] mb-2 border border-[#DC143C]/20">
+                  <Shield className="w-6 h-6" />
+                </div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  एडमिन पासवर्ड पुष्टि गर्नुहोस् (Admin Password Required)
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  तपाईं मुख्य व्यवस्थापक खातामा प्रवेश गर्दै हुनुहुन्छ। सुरक्षाका लागि एडमिन पासवर्ड अनिवार्य प्रविष्ट गर्नुहोस्।
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  एडमिन पासवर्ड (Admin Password) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={adminConfirmPassword}
+                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#DC143C]"
+                  autoFocus
+                />
+              </div>
+
+              {errorMessage && (
+                <p className="text-xs text-rose-600 font-semibold text-center">{errorMessage}</p>
+              )}
+
+              {successNotice && (
+                <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 font-semibold text-center">
+                  {successNotice}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl transition-all shadow flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Lock className="w-4 h-4" />
+                <span>पासवर्ड प्रमाणित गरी एडमिन लगइन गर्नुहोस्</span>
+              </button>
+
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingAdminGoogleUser(null);
+                    setStep('form');
+                  }}
+                  className="text-xs text-slate-600 hover:underline font-semibold cursor-pointer"
+                >
+                  ← पछाडि जानुहोस्
+                </button>
               </div>
             </form>
           ) : (

@@ -492,14 +492,16 @@ export const ClassHub: React.FC<ClassHubProps> = ({
                     <FileUp className="w-4 h-4" />
                     <span>PPTX / PDF / Google Slide थप्नुहोस्</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={onAddNewDeckPrompt}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>PDF-to-Deck पोर्टल</span>
-                  </button>
+                  {checkIsAdmin(currentUser) && (
+                    <button
+                      type="button"
+                      onClick={onAddNewDeckPrompt}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-[#DC143C] hover:bg-[#B31031] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>PDF-to-Deck पोर्टल</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

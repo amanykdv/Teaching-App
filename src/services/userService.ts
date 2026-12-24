@@ -149,6 +149,7 @@ export async function syncUsersFromCloud(): Promise<UserProfile[]> {
   if (typeof window === 'undefined') return localUsers;
   try {
     const fb = await import('./firebase');
+    if (!fb.auth.currentUser) return localUsers;
     const cloudUsers = await fb.fetchUsersFromFirestore();
     if (cloudUsers.length === 0) {
       // Seed local users to cloud on first sync
@@ -189,6 +190,14 @@ export function registerUser(payload: {
   );
 
   if (existing) {
+    if (
+      existing.role === 'admin' ||
+      normalizedContact === ADMIN_EMAIL.toLowerCase() ||
+      normalizedContact === ADMIN_PHONE ||
+      normalizedContact === `+977 ${ADMIN_PHONE}`
+    ) {
+      throw new Error('एडमिन खाता साइन अप बाट परिमार्जन गर्न मिल्दैन। कृपया पासवर्डबाट लगइन गर्नुहोस्।');
+    }
     const updated: UserProfile = {
       ...existing,
       ...payload,
@@ -232,12 +241,16 @@ export function loginOrRegisterWithGoogle(payload: {
   role: 'teacher' | 'student';
   classId?: string;
   rollNumber?: string;
+  adminPassword?: string;
 }): UserProfile {
   const users = getAllUsers();
   const cleanEmail = payload.email.trim().toLowerCase();
 
-  // If Google account is Admin Aman Yadav
+  // If Google account is Admin Aman Yadav, strictly enforce password verification
   if (cleanEmail === ADMIN_EMAIL.toLowerCase()) {
+    if (!verifyAdminPassword(payload.adminPassword || '')) {
+      throw new Error('एडमिन लगइनको लागि सही पासवर्ड अनिवार्य छ।');
+    }
     const adminUser = users.find((u) => u.role === 'admin') || INITIAL_USERS[0];
     const updatedAdmin: UserProfile = {
       ...adminUser,
@@ -350,6 +363,13 @@ export function checkIsAdmin(user?: UserProfile | null): boolean {
     user.emailOrPhone.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase() ||
     user.emailOrPhone.trim() === ADMIN_PHONE
   );
+}
+
+export function verifyAdminPassword(password: string): boolean {
+  if (!password || !password.trim()) return false;
+  const users = getAllUsers();
+  const adminUser = users.find((u) => u.role === 'admin') || INITIAL_USERS[0];
+  return password.trim() === adminUser.password;
 }
 
 export function canUserEditDeck(

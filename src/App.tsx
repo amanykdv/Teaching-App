@@ -498,18 +498,20 @@ export default function App() {
               लिडरबोर्ड
             </button>
 
-            <button
-              onClick={() => {
-                setActiveNav('pdf');
-                scrollToSection('pdf-portal-section');
-              }}
-              className={`flex items-center gap-1 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer px-2 py-1 rounded-md ${
-                activeNav === 'pdf' ? 'text-[#DC143C] bg-red-50 font-extrabold' : ''
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>PDF-to-Deck {isAdmin && '(Admin)'}</span>
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setActiveNav('pdf');
+                  scrollToSection('pdf-portal-section');
+                }}
+                className={`flex items-center gap-1 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer px-2 py-1 rounded-md ${
+                  activeNav === 'pdf' ? 'text-[#DC143C] bg-red-50 font-extrabold' : ''
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>PDF-to-Deck (Admin)</span>
+              </button>
+            )}
           </nav>
 
           {/* Zone 3: Actions & Auth / Profile */}
@@ -582,11 +584,13 @@ export default function App() {
       <main className="flex-1 flex flex-col gap-10">
         {/* SECTION 1: Portfolio Hero & Social Hubs */}
         <HeroSection
+          isAdmin={isAdmin}
           onExploreClasses={() => {
             setActiveNav('all');
             scrollToSection('classes-hub-section');
           }}
           onOpenPdfPortal={() => {
+            if (!isAdmin) return;
             setActiveNav('pdf');
             scrollToSection('pdf-portal-section');
           }}
@@ -611,7 +615,7 @@ export default function App() {
               onToggleHomework={handleToggleHomework}
               onSubmitAssignment={handleSubmitAssignment}
               onAddNewDeckPrompt={() => {
-                if (isAdmin || currentUser.role === 'teacher') {
+                if (isAdmin) {
                   setActiveNav('pdf');
                   scrollToSection('pdf-portal-section');
                 } else {
@@ -628,16 +632,18 @@ export default function App() {
             />
           </section>
 
-          {/* SECTION 3: PDF-to-Deck Portal (Admin Aman Yadav Access Enforced) */}
-          <section id="pdf-portal-section" className="scroll-mt-20">
-            <PdfToDeckPortal
-              currentClassId={selectedClassId}
-              currentUser={currentUser}
-              onDeckCreated={handleDeckCreated}
-              onLaunchPresenter={(deck) => setActivePresenterDeck(deck)}
-              onOpenAuthForAdmin={() => setIsAuthModalOpen(true)}
-            />
-          </section>
+          {/* SECTION 3: PDF-to-Deck Portal (Strictly Visible Only When Logged In as Admin Aman Yadav) */}
+          {isAdmin && (
+            <section id="pdf-portal-section" className="scroll-mt-20">
+              <PdfToDeckPortal
+                currentClassId={selectedClassId}
+                currentUser={currentUser}
+                onDeckCreated={handleDeckCreated}
+                onLaunchPresenter={(deck) => setActivePresenterDeck(deck)}
+                onOpenAuthForAdmin={() => setIsAuthModalOpen(true)}
+              />
+            </section>
+          )}
 
           {/* SECTION 4: Class Leaderboard (Every Student + Top 3) */}
           <section id="leaderboard-section" className="scroll-mt-20">
