@@ -1,0 +1,283 @@
+import { UserProfile, UserRole } from '../types';
+
+export const ADMIN_EMAIL = 'amanydv.k@gmail.com';
+export const ADMIN_PHONE = '9844050506';
+
+export const AVAILABLE_TEACHER_SUBJECTS = [
+  'विज्ञान तथा प्रविधि (Science & Technology)',
+  'स्वास्थ्य, शारीरिक तथा सिर्जनात्मक कला (Health & PE)',
+  'गणित (Mathematics)',
+  'ऐच्छिक गणित (Optional Mathematics)',
+  'कम्प्युटर शिक्षा (Computer Science)',
+  'नेपाली (Nepali)',
+  'अंग्रेजी (English)',
+  'सामाजिक अध्ययन (Social Studies)',
+];
+
+export const AVAILABLE_CLASSES = [
+  { id: 'grade-6', label: 'कक्षा ६ (Grade 6)' },
+  { id: 'grade-7', label: 'कक्षा ७ (Grade 7)' },
+  { id: 'grade-8', label: 'कक्षा ८ (Grade 8)' },
+  { id: 'grade-9', label: 'कक्षा ९ (Grade 9)' },
+  { id: 'grade-10', label: 'कक्षा १० (Grade 10)' },
+];
+
+export const INITIAL_USERS: UserProfile[] = [
+  {
+    id: 'admin-aman-yadav',
+    role: 'admin',
+    fullName: 'श्री अमन यादव (विज्ञान शिक्षक / मुख्य व्यवस्थापक)',
+    emailOrPhone: ADMIN_EMAIL,
+    password: 'adminAMAN',
+    iemisCode: 'T-MUSH-9844',
+    avatarUrl: '/src/assets/images/science_teacher_aman_yadav_1798130391097.jpg',
+    assignedClasses: ['grade-6', 'grade-7', 'grade-8', 'grade-9', 'grade-10'],
+    assignedSubjects: [
+      'विज्ञान तथा प्रविधि (Science & Technology)',
+      'स्वास्थ्य, शारीरिक तथा सिर्जनात्मक कला (Health & PE)',
+    ],
+    isVerified: true,
+    points: 1500,
+    createdAt: '2026-01-10',
+  },
+  {
+    id: 'teacher-ram-shrestha',
+    role: 'teacher',
+    fullName: 'राम शरण श्रेष्ठ (गणित शिक्षक)',
+    emailOrPhone: 'ram.shrestha@gmail.com',
+    password: 'math2081#nep',
+    iemisCode: 'T-MUSH-7701',
+    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    assignedClasses: ['grade-9', 'grade-10'],
+    assignedSubjects: ['गणित (Mathematics)', 'ऐच्छिक गणित (Optional Mathematics)'],
+    isVerified: true,
+    points: 850,
+    createdAt: '2026-02-01',
+  },
+  {
+    id: 'teacher-sarita-adhikari',
+    role: 'teacher',
+    fullName: 'सरिता अधिकारी (स्वास्थ्य तथा शारीरिक)',
+    emailOrPhone: '9851098765',
+    password: 'sarita@health',
+    iemisCode: 'T-MUSH-5542',
+    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    assignedClasses: ['grade-7', 'grade-8'],
+    assignedSubjects: ['स्वास्थ्य, शारीरिक तथा सिर्जनात्मक कला (Health & PE)'],
+    isVerified: true,
+    points: 720,
+    createdAt: '2026-02-15',
+  },
+  {
+    id: 'student-pooja-yadav',
+    role: 'student',
+    fullName: 'पूजा कुमारी यादव',
+    emailOrPhone: '9844112233',
+    password: 'pooja#2081',
+    iemisCode: 'S-2081-1001',
+    classId: 'grade-10',
+    rollNumber: '१',
+    isVerified: true,
+    points: 480,
+    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
+    createdAt: '2026-03-01',
+  },
+  {
+    id: 'student-bishal-pandit',
+    role: 'student',
+    fullName: 'विशाल पण्डित',
+    emailOrPhone: 'bishal.pandit@gmail.com',
+    password: 'bishal#see',
+    iemisCode: 'S-2081-1002',
+    classId: 'grade-10',
+    rollNumber: '२',
+    isVerified: true,
+    points: 435,
+    avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
+    createdAt: '2026-03-02',
+  },
+];
+
+const USER_STORAGE_KEY = 'aman_yadav_users_backend_db';
+
+export function getAllUsers(): UserProfile[] {
+  if (typeof window === 'undefined') return INITIAL_USERS;
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(INITIAL_USERS));
+      return INITIAL_USERS;
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(INITIAL_USERS));
+      return INITIAL_USERS;
+    }
+    // Ensure admin exists
+    const hasAdmin = parsed.some((u: UserProfile) => u.emailOrPhone === ADMIN_EMAIL || u.role === 'admin');
+    if (!hasAdmin) {
+      parsed.unshift(INITIAL_USERS[0]);
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
+  } catch {
+    return INITIAL_USERS;
+  }
+}
+
+export function saveAllUsers(users: UserProfile[]): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(users));
+}
+
+export function registerUser(payload: {
+  fullName: string;
+  emailOrPhone: string;
+  password?: string;
+  role: 'teacher' | 'student';
+  iemisCode?: string;
+  avatarUrl?: string;
+  classId?: string;
+  rollNumber?: string;
+  assignedClasses?: string[];
+  assignedSubjects?: string[];
+}): UserProfile {
+  const users = getAllUsers();
+  const normalizedContact = payload.emailOrPhone.trim().toLowerCase();
+
+  // Check if exists
+  const existing = users.find(
+    (u) => u.emailOrPhone.trim().toLowerCase() === normalizedContact
+  );
+
+  if (existing) {
+    // update password or details
+    const updated: UserProfile = {
+      ...existing,
+      ...payload,
+      password: payload.password || existing.password,
+      iemisCode: payload.iemisCode?.trim() || existing.iemisCode,
+      avatarUrl: payload.avatarUrl || existing.avatarUrl,
+      isVerified: true,
+    };
+    saveAllUsers(users.map((u) => (u.id === existing.id ? updated : u)));
+    return updated;
+  }
+
+  const newUser: UserProfile = {
+    id: `user-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    role: payload.role,
+    fullName: payload.fullName.trim(),
+    emailOrPhone: payload.emailOrPhone.trim(),
+    password: payload.password?.trim() || 'nepal#123',
+    iemisCode: payload.iemisCode?.trim() || undefined,
+    avatarUrl: payload.avatarUrl || undefined,
+    classId: payload.role === 'student' ? payload.classId : undefined,
+    rollNumber: payload.role === 'student' ? payload.rollNumber : undefined,
+    assignedClasses: payload.role === 'teacher' ? (payload.assignedClasses || ['grade-8', 'grade-10']) : undefined,
+    assignedSubjects: payload.role === 'teacher' ? (payload.assignedSubjects || ['विज्ञान तथा प्रविधि (Science & Technology)']) : undefined,
+    isVerified: true,
+    points: payload.role === 'student' ? 100 : undefined,
+    createdAt: new Date().toISOString().split('T')[0],
+  };
+
+  users.push(newUser);
+  saveAllUsers(users);
+  return newUser;
+}
+
+export function loginUser(
+  emailOrPhone: string,
+  password?: string
+): { success: boolean; user?: UserProfile; message?: string } {
+  const users = getAllUsers();
+  const cleanInput = emailOrPhone.trim().toLowerCase();
+
+  // Special match for admin Aman Yadav
+  if (
+    cleanInput === ADMIN_EMAIL.toLowerCase() ||
+    cleanInput === ADMIN_PHONE ||
+    cleanInput === '9844050506' ||
+    cleanInput === 'aman'
+  ) {
+    const adminUser = users.find((u) => u.role === 'admin') || INITIAL_USERS[0];
+    if (password && password.trim() && password.trim() !== adminUser.password && password.trim() !== '9844') {
+      return { success: false, message: 'गलत पासवर्ड प्रविष्ट गरियो। कृपया जाँच गर्नुहोस्।' };
+    }
+    return { success: true, user: adminUser };
+  }
+
+  const user = users.find(
+    (u) =>
+      u.emailOrPhone.trim().toLowerCase() === cleanInput ||
+      (u.iemisCode && u.iemisCode.trim().toLowerCase() === cleanInput)
+  );
+
+  if (!user) {
+    return {
+      success: false,
+      message: 'यो इमेल वा मोबाइल नम्बर दर्ता भएको छैन। कृपया पहिले साइन अप गर्नुहोस्।',
+    };
+  }
+
+  if (password && password.trim() && user.password && user.password !== password.trim()) {
+    return {
+      success: false,
+      message: 'पासवर्ड मिलेन। कृपया सही पासवर्ड वा OTP प्रयोग गर्नुहोस्।',
+    };
+  }
+
+  return { success: true, user };
+}
+
+export function updateUser(id: string, updates: Partial<UserProfile>): UserProfile | null {
+  const users = getAllUsers();
+  const idx = users.findIndex((u) => u.id === id);
+  if (idx < 0) return null;
+
+  const updated: UserProfile = {
+    ...users[idx],
+    ...updates,
+  };
+  users[idx] = updated;
+  saveAllUsers(users);
+  return updated;
+}
+
+export function deleteUser(id: string): boolean {
+  const users = getAllUsers();
+  const filtered = users.filter((u) => u.id !== id);
+  if (filtered.length !== users.length) {
+    saveAllUsers(filtered);
+    return true;
+  }
+  return false;
+}
+
+export function checkIsAdmin(user?: UserProfile | null): boolean {
+  if (!user) return false;
+  return (
+    user.role === 'admin' ||
+    user.emailOrPhone.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase() ||
+    user.emailOrPhone.trim() === ADMIN_PHONE
+  );
+}
+
+export function canUserEditDeck(
+  user: UserProfile | null | undefined,
+  deck: {
+    authorId?: string;
+    authorEmail?: string;
+    authorRole?: string;
+  }
+): boolean {
+  if (!user) return false;
+  if (checkIsAdmin(user)) return true; // Admin Aman Yadav can edit ANY deck!
+  if (user.role === 'teacher') {
+    // Teacher can edit ONLY if they are the author
+    if (deck.authorId && deck.authorId === user.id) return true;
+    if (deck.authorEmail && deck.authorEmail.toLowerCase() === user.emailOrPhone.toLowerCase()) return true;
+    return false;
+  }
+  return false;
+}

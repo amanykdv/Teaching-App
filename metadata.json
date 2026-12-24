@@ -1,0 +1,6 @@
+{
+  "name": "Aman Yadav Official - Science Teacher LMS & Presentation Platform",
+  "description": "Interactive presentation platform, multi-class LMS, and portfolio for Aman Yadav (Science Teacher, Shree Rastriya Madhyamik Vidhyalaya Musaharniya).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

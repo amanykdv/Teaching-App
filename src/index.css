@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* Custom scrollbars for presentation deck and syllabus views */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+/* Nepal National Flag Color System (Crimson Red & Royal Navy Blue) */
+:root {
+  --np-crimson: #DC143C;
+  --np-crimson-dark: #B31031;
+  --np-crimson-light: #FDE8EC;
+  --np-navy: #003893;
+  --np-navy-dark: #07152E;
+  --np-navy-light: #EBF2FF;
+}
+
+.bg-np-crimson { background-color: #DC143C; }
+.bg-np-crimson-dark { background-color: #B31031; }
+.bg-np-crimson-light { background-color: #FDF2F4; }
+.text-np-crimson { color: #DC143C; }
+.text-np-crimson-dark { color: #B31031; }
+.border-np-crimson { border-color: #DC143C; }
+
+.bg-np-navy { background-color: #003893; }
+.bg-np-navy-dark { background-color: #07152E; }
+.bg-np-navy-light { background-color: #F0F5FF; }
+.text-np-navy { color: #003893; }
+.text-np-navy-light { color: #88AEF5; }
+.border-np-navy { border-color: #003893; }
+
+.gradient-nepal-flag {
+  background: linear-gradient(135deg, #07152E 0%, #003893 45%, #B31031 85%, #DC143C 100%);
+}
+
+.gradient-nepal-subtle {
+  background: linear-gradient(135deg, #F0F5FF 0%, #FFFFFF 50%, #FDF2F4 100%);
+}
